@@ -7,6 +7,8 @@ import { connectDatabase } from './services/database';
 import conversationsRouter from './routes/conversations';
 import exportRouter from './routes/export';
 import statusRouter from './routes/status';
+import authRouter from './routes/auth';
+import { requireAccessAuth } from './middleware/auth';
 
 const app = express();
 
@@ -90,6 +92,8 @@ if (process.env.VERCEL) {
 // ----------------------------------------------------------------
 // Routes
 // ----------------------------------------------------------------
+app.use('/api/auth', authRouter);
+app.use('/api', requireAccessAuth);
 app.use('/api/status', statusRouter);
 app.use('/api/conversations', conversationsRouter);
 app.use('/api/export', exportRouter);

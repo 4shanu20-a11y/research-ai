@@ -10,8 +10,43 @@ import {
 const api = axios.create({
   baseURL: '/api',
   timeout: 60000,
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
 });
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error?.response?.status === 401 && error?.response?.data?.code === 'AUTH_REQUIRED') {
+      window.dispatchEvent(new Event('tmm:auth-required'));
+    }
+    return Promise.reject(error);
+  }
+);
+
+// ----------------------------------------------------------------
+// Access Lock & Authentication
+// ----------------------------------------------------------------
+export interface AuthStatus {
+  lockEnabled: boolean;
+  authenticated: boolean;
+  expiresAt?: string;
+}
+
+export async function getAuthStatus(): Promise<AuthStatus> {
+  const res = await api.get('/auth/status');
+  return res.data;
+}
+
+export async function loginWithPassword(password: string): Promise<AuthStatus> {
+  const res = await api.post('/auth/login', { password });
+  return res.data;
+}
+
+export async function logoutAccess(): Promise<AuthStatus> {
+  const res = await api.post('/auth/logout');
+  return res.data;
+}
 
 // ----------------------------------------------------------------
 // Status & Operating Mode

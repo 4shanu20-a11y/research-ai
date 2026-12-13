@@ -72,10 +72,14 @@ import {
 import conversationsRouter from '../src/routes/conversations';
 import exportRouter from '../src/routes/export';
 import statusRouter from '../src/routes/status';
+import authRouter from '../src/routes/auth';
+import { requireAccessAuth } from '../src/middleware/auth';
 
 function buildTestApp() {
   const app = express();
   app.use(express.json());
+  app.use('/api/auth', authRouter);
+  app.use('/api', requireAccessAuth);
   app.use('/api/status', statusRouter);
   app.use('/api/conversations', conversationsRouter);
   app.use('/api/export', exportRouter);
@@ -1456,5 +1460,100 @@ describe('12. Research Metadata Integrity, Cross-Process Concurrency & Recovery 
     expect(report2.isValid).toBe(false);
     expect(report2.verificationStatus).toBe('tampered');
     expect(report2.anomalies.length).toBeGreaterThan(0);
+  });
+});
+
+// ================================================================
+// SUITE 13: Site Access Password Lock & Credit Protection
+// ================================================================
+describe('13. Access Password Lock & API Credit Protection', () => {
+  const originalAccessPassword = process.env.APP_ACCESS_PASSWORD;
+
+  afterEach(() => {
+    if (originalAccessPassword === undefined) {
+      delete process.env.APP_ACCESS_PASSWORD;
+    } else {
+      process.env.APP_ACCESS_PASSWORD = originalAccessPassword;
+    }
+  });
+
+  it('reports lockEnabled=false when APP_ACCESS_PASSWORD is not configured', async () => {
+    delete process.env.APP_ACCESS_PASSWORD;
+    const app = buildTestApp();
+    const res = await request(app).get('/api/auth/status');
+
+    expect(res.status).toBe(200);
+    expect(res.body.lockEnabled).toBe(false);
+    expect(res.body.authenticated).toBe(true);
+  });
+
+  it('blocks unauthenticated access to all API routes when APP_ACCESS_PASSWORD is set', async () => {
+    process.env.APP_ACCESS_PASSWORD = 'correct-horse-battery-staple';
+    const app = buildTestApp();
+
+    const authStatus = await request(app).get('/api/auth/status');
+    expect(authStatus.status).toBe(200);
+    expect(authStatus.body.lockEnabled).toBe(true);
+    expect(authStatus.body.authenticated).toBe(false);
+
+    for (const [method, endpoint] of [
+      ['get', '/api/status'],
+      ['get', '/api/conversations'],
+      ['post', '/api/conversations'],
+      ['post', '/api/status/test-openai'],
+      ['get', '/api/export'],
+    ] as const) {
+      const res = await request(app)[method](endpoint);
+      expect(res.status).toBe(401);
+      expect(res.body.code).toBe('AUTH_REQUIRED');
+    }
+  });
+
+  it('rejects wrong password and allows login with correct password via HttpOnly cookie', async () => {
+    process.env.APP_ACCESS_PASSWORD = 'my-secret-research-pass';
+    const app = buildTestApp();
+
+    const badLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ password: 'wrong-password' });
+    expect(badLogin.status).toBe(401);
+    expect(badLogin.headers['set-cookie']).toBeUndefined();
+
+    const goodLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ password: 'my-secret-research-pass' });
+    expect(goodLogin.status).toBe(200);
+    expect(goodLogin.body.authenticated).toBe(true);
+
+    const setCookieHeader = goodLogin.headers['set-cookie'] as unknown as string[];
+    expect(Array.isArray(setCookieHeader)).toBe(true);
+    expect(setCookieHeader[0]).toContain('HttpOnly');
+    const cookie = setCookieHeader[0].split(';')[0];
+
+    // Authenticated request succeeds
+    const authedStatus = await request(app)
+      .get('/api/status')
+      .set('Cookie', cookie);
+    expect(authedStatus.status).toBe(200);
+    expect(authedStatus.body.status).toBe('running');
+
+    // Tampered cookie is rejected
+    const tamperedCookie = cookie.slice(0, -4) + 'AAAA';
+    const rejected = await request(app)
+      .get('/api/status')
+      .set('Cookie', tamperedCookie);
+    expect(rejected.status).toBe(401);
+
+    // Changing APP_ACCESS_PASSWORD invalidates existing tokens
+    process.env.APP_ACCESS_PASSWORD = 'rotated-new-password';
+    const invalidated = await request(app)
+      .get('/api/status')
+      .set('Cookie', cookie);
+    expect(invalidated.status).toBe(401);
+
+    // Logout clears cookie
+    const logoutRes = await request(app).post('/api/auth/logout');
+    expect(logoutRes.status).toBe(200);
+    expect(logoutRes.headers['set-cookie'][0]).toContain('tmm_access_token=;');
   });
 });

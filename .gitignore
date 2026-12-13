@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+!backend/.env.example
+node_modules/
+dist/
+build/
+.vercel/
+integrity-anchor-ledger.jsonl*
+*.tsbuildinfo
+*.log
+coverage/
+.DS_Store
+Thumbs.db
+

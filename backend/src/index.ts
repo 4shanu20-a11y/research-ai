@@ -53,6 +53,13 @@ const limiter = rateLimit({
   message: { error: 'Too many requests. Please wait a moment.' },
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: (req) =>
+    req.ip ||
+    (typeof req.headers['x-forwarded-for'] === 'string'
+      ? req.headers['x-forwarded-for'].split(',')[0].trim()
+      : '') ||
+    'unknown',
+  validate: false,
 });
 app.use(limiter);
 

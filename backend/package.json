@@ -2,12 +2,12 @@
   "name": "tmm-backend",
   "version": "1.0.0",
   "description": "TMM Research Chat Application - Backend",
-  "main": "dist/index.js",
+  "main": "dist/src/index.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "build": "tsc",
     "migrate:integrity": "ts-node src/scripts/migrate-integrity.ts",
-    "start": "node dist/index.js",
+    "start": "node dist/src/index.js",
     "test": "jest --forceExit --detectOpenHandles",
     "test:coverage": "jest --coverage --forceExit --detectOpenHandles"
   },

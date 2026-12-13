@@ -58,7 +58,7 @@ export async function connectDatabase(): Promise<{ success: boolean; mode: DbMod
     mongoose.set('strictQuery', true);
     await mongoose.connect(config.mongodb.uri, {
       dbName: config.mongodb.dbName,
-      serverSelectionTimeoutMS: 10000,
+      serverSelectionTimeoutMS: process.env.VERCEL ? 4000 : 10000,
       socketTimeoutMS: 45000,
     });
 
